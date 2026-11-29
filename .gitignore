@@ -1,0 +1,13 @@
+# збірка
+out/
+build/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# системні файли Windows
+Thumbs.db
+desktop.ini

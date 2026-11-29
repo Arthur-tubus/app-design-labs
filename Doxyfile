@@ -1,0 +1,23 @@
+# Doxygen configuration for Survey System (Java)
+# Run from project root:  doxygen Doxyfile
+PROJECT_NAME           = "Survey System - Lab GRASP (variant 11)"
+OUTPUT_DIRECTORY       = build/doxygen
+OUTPUT_LANGUAGE        = English
+INPUT                  = src docs README.md
+INPUT_ENCODING         = UTF-8
+FILE_PATTERNS          = *.java *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+OPTIMIZE_OUTPUT_JAVA   = YES
+JAVADOC_AUTOBRIEF      = YES
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = YES
+SOURCE_BROWSER         = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+# Set to YES after installing Graphviz (dot -V must work)
+HAVE_DOT               = NO
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+UML_LOOK               = YES
+CALL_GRAPH             = NO
