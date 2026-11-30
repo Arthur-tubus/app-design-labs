@@ -1,34 +1,39 @@
 package survey;
 
 import java.util.List;
-import java.util.Map;
 
 /**
- * Контролер сценаріїв використання «створити / пройти / проаналізувати».
+ * Контролер сценаріїв «створити / пройти / проаналізувати».
  *
- * <p>GRASP: <b>Controller</b> - приймає зовнішні події й координує
- * виконання, не містячи доменної логіки. <b>Low Coupling</b> - залежить
- * лише від абстракцій, які отримує через конструктор. <b>Indirection</b> -
- * посередник між UI та доменом.</p>
+ * <p>GRASP (ЛР1): <b>Controller</b>, <b>Low Coupling</b>, <b>Indirection</b>.</p>
+ *
+ * <p>SOLID (ЛР2):</p>
+ * <ul>
+ *   <li><b>SRP</b> - лише координує сценарії. Перевірка анкет
+ *       ({@link ResponseValidator}) і формування звітів ({@link ReportService})
+ *       винесені в окремі класи.</li>
+ *   <li><b>DIP</b> - усі залежності є абстракціями або сервісами, що їх
+ *       отримує через конструктор; жодного {@code new} конкретного класу.</li>
+ * </ul>
  */
 public class SurveyController {
     private final SurveyRepository repository;
     private final Notifier notifier;
-    private final StatisticsService statistics;
-    private final Map<String, ResultExporter> exporters;
+    private final ResponseValidator validator;
+    private final ReportService reports;
 
     /**
      * @param repository сховище опитувань
      * @param notifier канал сповіщень
-     * @param statistics сервіс статистики
-     * @param exporters експортери за назвою формату
+     * @param validator перевірка анкет
+     * @param reports сервіс звітів
      */
     public SurveyController(SurveyRepository repository, Notifier notifier,
-                            StatisticsService statistics, Map<String, ResultExporter> exporters) {
+                            ResponseValidator validator, ReportService reports) {
         this.repository = repository;
         this.notifier = notifier;
-        this.statistics = statistics;
-        this.exporters = exporters;
+        this.validator = validator;
+        this.reports = reports;
     }
 
     /**
@@ -86,7 +91,7 @@ public class SurveyController {
      */
     public List<String> submitResponse(Response response) {
         Survey survey = repository.get(response.getSurveyId());
-        List<String> problems = survey.findProblems(response); // Expert: Survey
+        List<String> problems = validator.findProblems(survey, response);
         if (!problems.isEmpty()) {
             return problems;
         }
@@ -97,13 +102,12 @@ public class SurveyController {
     }
 
     /**
-     * Сценарій: отримати підсумковий звіт.
+     * Сценарій: отримати підсумковий звіт (делегується {@link ReportService}).
      * @param surveyId ідентифікатор опитування
-     * @param format назва формату ({@code json} або {@code csv})
+     * @param format назва формату звіту
      * @return текст звіту
      */
     public String getReport(int surveyId, String format) {
-        Survey survey = repository.get(surveyId);
-        return exporters.get(format).export(survey.getTitle(), statistics.summarize(survey));
+        return reports.getReport(surveyId, format);
     }
 }

@@ -4,19 +4,15 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Підрахунок підсумків опитування.
+ * Стандартний підрахунок підсумків опитування.
  *
- * <p>GRASP: <b>Pure Fabrication</b> - клас не відповідає сутності предметної
- * області, але виносить аналітику з {@link Survey} (High Cohesion,
- * Low Coupling). <b>Polymorphism</b> - підсумок кожного запитання будує саме
- * запитання.</p>
+ * <p>GRASP (ЛР1): <b>Pure Fabrication</b>. SOLID (ЛР2): <b>SRP</b> - лише
+ * підрахунок підсумків; <b>OCP</b> - підсумок кожного запитання будує саме
+ * запитання, тож нові типи запитань не змінюють цей клас; <b>DIP</b> -
+ * реалізує абстракцію {@link StatisticsProvider}.</p>
  */
-public class StatisticsService {
-    /**
-     * Будує підсумки за всіма запитаннями.
-     * @param survey опитування
-     * @return відображення «текст запитання - показники»
-     */
+public class StatisticsService implements StatisticsProvider {
+    @Override
     public Map<String, Map<String, Object>> summarize(Survey survey) {
         Map<String, Map<String, Object>> result = new LinkedHashMap<>();
         for (Question q : survey.getQuestions()) {

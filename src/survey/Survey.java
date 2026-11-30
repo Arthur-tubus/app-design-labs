@@ -1,16 +1,24 @@
 package survey;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
  * Опитування: набір запитань і зібраних відповідей.
  *
- * <p>GRASP: <b>Creator</b> - Survey агрегує запитання й відповіді, тому
- * створює їх (методи {@code add*} та {@link #startResponse(Respondent)}).
- * <b>Information Expert</b> - Survey знає свої запитання, тому сам знаходить
- * проблеми у заповненій анкеті ({@link #findProblems(Response)}).</p>
+ * <p>GRASP (ЛР1): <b>Creator</b>, <b>Information Expert</b>.</p>
+ *
+ * <p>SOLID (ЛР2):</p>
+ * <ul>
+ *   <li><b>SRP</b> - клас лише зберігає склад опитування й керує його станом.
+ *       Перевірка анкет винесена в {@link ResponseValidator}.</li>
+ *   <li><b>OCP</b> - замість окремих методів {@code addSingleChoice},
+ *       {@code addRating} тощо (кожен новий тип запитання вимагав змінювати цей
+ *       клас) є один {@link #addQuestion(QuestionFactory)}. Клас закритий для
+ *       змін і відкритий для нових типів запитань.</li>
+ *   <li><b>DIP</b> - залежить від абстракцій {@link Question} і
+ *       {@link QuestionFactory}, а не від конкретних типів запитань.</li>
+ * </ul>
  */
 public class Survey {
     private final int surveyId;
@@ -30,55 +38,15 @@ public class Survey {
         this.title = title;
     }
 
-    private Question register(Question question) {
+    /**
+     * Додає запитання довільного типу (OCP).
+     * @param factory фабрика, що створює запитання за виданим ідентифікатором
+     * @return створене й додане запитання
+     */
+    public Question addQuestion(QuestionFactory factory) {
+        Question question = factory.create(nextQuestionId++);
         questions.add(question);
-        nextQuestionId++;
         return question;
-    }
-
-    /**
-     * Створює й додає запитання з однією відповіддю.
-     * @param text текст запитання
-     * @param required чи обов'язкове
-     * @param options варіанти відповіді
-     * @return створене запитання
-     */
-    public Question addSingleChoice(String text, boolean required, String... options) {
-        return register(new SingleChoiceQuestion(nextQuestionId, text, Arrays.asList(options), required));
-    }
-
-    /**
-     * Створює й додає запитання з кількома відповідями.
-     * @param text текст запитання
-     * @param required чи обов'язкове
-     * @param options варіанти відповіді
-     * @return створене запитання
-     */
-    public Question addMultipleChoice(String text, boolean required, String... options) {
-        return register(new MultipleChoiceQuestion(nextQuestionId, text, Arrays.asList(options), required));
-    }
-
-    /**
-     * Створює й додає запитання-оцінку.
-     * @param text текст запитання
-     * @param min мінімальна оцінка
-     * @param max максимальна оцінка
-     * @param required чи обов'язкове
-     * @return створене запитання
-     */
-    public Question addRating(String text, int min, int max, boolean required) {
-        return register(new RatingQuestion(nextQuestionId, text, min, max, required));
-    }
-
-    /**
-     * Створює й додає запитання з вільною відповіддю.
-     * @param text текст запитання
-     * @param maxLength максимальна довжина відповіді
-     * @param required чи обов'язкове
-     * @return створене запитання
-     */
-    public Question addText(String text, int maxLength, boolean required) {
-        return register(new TextQuestion(nextQuestionId, text, maxLength, required));
     }
 
     /**
@@ -88,26 +56,6 @@ public class Survey {
      */
     public Response startResponse(Respondent respondent) {
         return new Response(nextResponseId++, surveyId, respondent);
-    }
-
-    /**
-     * Знаходить пропущені обов'язкові та некоректні відповіді (Information Expert).
-     * @param response заповнена анкета
-     * @return перелік проблем; порожній, якщо все гаразд
-     */
-    public List<String> findProblems(Response response) {
-        List<String> problems = new ArrayList<>();
-        for (Question q : questions) {
-            Object value = response.getValue(q.getQuestionId());
-            if (value == null) {
-                if (q.isRequired()) {
-                    problems.add("Немає відповіді на обов'язкове запитання " + q.getQuestionId());
-                }
-            } else if (!q.validate(value)) { // поліморфний виклик
-                problems.add("Некоректна відповідь на запитання " + q.getQuestionId());
-            }
-        }
-        return problems;
     }
 
     /**

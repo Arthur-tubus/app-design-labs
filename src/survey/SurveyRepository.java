@@ -1,26 +1,13 @@
 package survey;
 
 /**
- * Інтерфейс сховища опитувань.
+ * Повне сховище опитувань: читання та запис.
  *
- * <p>GRASP: <b>Pure Fabrication</b> - штучний клас, якого немає в предметній
- * області; <b>Indirection</b> - посередник між контролером і способом
- * зберігання; <b>Protected Variations</b> - заміна сховища не зачепить
- * контролер.</p>
+ * <p>SOLID: <b>ISP</b> - у ЛР1 це був єдиний «товстий» інтерфейс. Тепер він
+ * лише поєднує вузькі {@link SurveyReader} і {@link SurveyWriter}, тож
+ * клієнт, якому потрібна одна з частин, залежить саме від неї.
+ * <b>DIP</b> - високорівневі класи залежать від цього інтерфейсу, а не від
+ * {@link InMemorySurveyRepository}.</p>
  */
-public interface SurveyRepository {
-    /**
-     * Зберігає опитування.
-     * @param survey опитування
-     */
-    void save(Survey survey);
-
-    /**
-     * @param surveyId ідентифікатор опитування
-     * @return знайдене опитування
-     */
-    Survey get(int surveyId);
-
-    /** @return новий унікальний ідентифікатор опитування */
-    int nextId();
+public interface SurveyRepository extends SurveyReader, SurveyWriter {
 }
