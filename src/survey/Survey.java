@@ -6,7 +6,8 @@ import java.util.List;
 /**
  * Опитування: набір запитань і зібраних відповідей.
  *
- * <p>GRASP (ЛР1): <b>Creator</b>, <b>Information Expert</b>.</p>
+ * <p>GRASP (ЛР1): <b>Creator</b>, <b>Information Expert</b>.
+ * Prototype (ЛР3): див. {@link #copyAs(int, String)}.</p>
  *
  * <p>SOLID (ЛР2):</p>
  * <ul>
@@ -71,6 +72,27 @@ public class Survey {
             }
         }
         return values;
+    }
+
+    /**
+     * Створює нове опитування-копію: ті самі запитання (глибоко скопійовані
+     * через {@link Question#copyWithId(int)}), але з новим ідентифікатором і
+     * назвою. Відповіді респондентів і стан публікації <b>не</b> копіюються.
+     *
+     * <p>Шаблон <b>Prototype</b>: опитування виступає прототипом. Метод не
+     * знає конкретних типів запитань, тому працює з будь-якими, зокрема з
+     * тими, що з'являться пізніше (OCP).</p>
+     *
+     * @param newSurveyId ідентифікатор копії
+     * @param newTitle назва копії
+     * @return незалежне неопубліковане опитування без відповідей
+     */
+    public Survey copyAs(int newSurveyId, String newTitle) {
+        Survey copy = new Survey(newSurveyId, newTitle);
+        for (Question q : questions) {
+            copy.addQuestion(q::copyWithId);
+        }
+        return copy;
     }
 
     /** Робить опитування доступним для проходження (заглушка з виводом). */

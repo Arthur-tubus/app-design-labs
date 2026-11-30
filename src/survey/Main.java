@@ -4,98 +4,110 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Демонстрація роботи системи «Опитування та анкетування» (варіант 11)
- * після рефакторингу під принципи SOLID (ЛР2).
+ * Демонстрація системи «Опитування та анкетування» (варіант 11) з
+ * породжувальними шаблонами ЛР3: <b>Singleton</b> і <b>Prototype</b>.
  *
- * <p>Це точка складання (composition root) - <b>єдине місце</b>, де
- * створюються конкретні класи й передаються іншим через конструктори
- * (SOLID: <b>DIP</b>). Тут видно й <b>OCP</b>: нові типи запитань, формати
- * звітів і канали сповіщень підключаються без змін в існуючих класах.</p>
+ * <p>Це точка складання (composition root, DIP з ЛР2): тут створюються
+ * конкретні об'єкти й передаються контролеру через конструктор.</p>
  */
 public class Main {
     /**
-     * Проходить повний сценарій і демонструє кожен принцип SOLID.
+     * Проходить сценарій: Singleton (налаштування, журнал), потім Prototype
+     * (копіювання запитань, шаблони опитувань).
      * @param args аргументи командного рядка (не використовуються)
-     * @throws java.io.UnsupportedEncodingException якщо UTF-8 недоступне
+     * @throws Exception якщо потік демонстрації було перервано
      */
-    public static void main(String[] args) throws java.io.UnsupportedEncodingException {
+    public static void main(String[] args) throws Exception {
         System.setOut(new java.io.PrintStream(System.out, true, "UTF-8")); // коректна кирилиця в консолі
 
-        // ---- Складання залежностей (DIP) ----
+        System.out.println("\n=== 1. Singleton: єдиний екземпляр ===");
+        SurveySettings s1 = SurveySettings.getInstance();
+        SurveySettings s2 = SurveySettings.getInstance();
+        System.out.println("SurveySettings: s1 == s2 -> " + (s1 == s2));
+        System.out.println("AuditLog: INSTANCE == INSTANCE -> " + (AuditLog.INSTANCE == AuditLog.INSTANCE));
+
+        Set<SurveySettings> seen = ConcurrentHashMap.newKeySet();
+        Thread[] threads = new Thread[8];
+        for (int i = 0; i < threads.length; i++) {
+            threads[i] = new Thread(() -> seen.add(SurveySettings.getInstance()));
+            threads[i].start();
+        }
+        for (Thread t : threads) {
+            t.join();
+        }
+        System.out.println("8 потоків одночасно -> різних екземплярів: " + seen.size());
+
+        // ---- Складання залежностей ----
         SurveyRepository repository = new InMemorySurveyRepository();
         Map<String, ResultExporter> exporters = new LinkedHashMap<>();
         exporters.put("json", new JsonExporter());
-        exporters.put("csv", new CsvExporter());
-        exporters.put("md", new MarkdownExporter()); // OCP: новий формат без змін у ReportService
+        exporters.put("md", new MarkdownExporter());
         ReportService reports = new ReportService(repository, new StatisticsService(), exporters);
-        ResponseValidator validator = new DefaultResponseValidator();
-        SurveyController controller =
-                new SurveyController(repository, new EmailNotifier(), validator, reports);
+        SurveyController controller = new SurveyController(repository, new EmailNotifier(),
+                new DefaultResponseValidator(), reports, new SurveyTemplateRegistry());
 
-        System.out.println("\n=== 1. Створення опитування (OCP: addQuestion + фабрики) ===");
+        System.out.println("\n=== 2. Singleton: налаштування діють глобально ===");
+        SurveySettings.getInstance().setSenderName("Деканат ФІТ");
         Survey survey = controller.createSurvey("Задоволеність навчальним процесом");
+        SurveySettings settings = SurveySettings.getInstance();
         survey.addQuestion(id -> new SingleChoiceQuestion(id, "Ваш курс?",
                 Arrays.asList("1", "2", "3", "4"), true));
         survey.addQuestion(id -> new MultipleChoiceQuestion(id, "Що покращити?",
                 Arrays.asList("Розклад", "Аудиторії", "Матеріали"), true));
-        survey.addQuestion(id -> new RatingQuestion(id, "Оцініть якість викладання", 1, 5, true));
-        survey.addQuestion(id -> new TextQuestion(id, "Ваші побажання", 500, false));
-        survey.addQuestion(id -> new YesNoQuestion(id, "Порекомендуєте курс іншим?", true)); // новий тип
+        survey.addQuestion(id -> new RatingQuestion(id, "Оцініть якість викладання",
+                settings.getRatingMin(), settings.getRatingMax(), true));
+        survey.addQuestion(id -> new TextQuestion(id, "Ваші побажання",
+                settings.getDefaultMaxTextLength(), false));
+        survey.addQuestion(id -> new YesNoQuestion(id, "Порекомендуєте курс іншим?", true));
         survey.getQuestions().forEach(q -> System.out.println(q.describe()));
 
-        System.out.println("\n=== 2. LSP: усі підтипи Question підставні ===");
-        QuestionContractVerifier verifier = new QuestionContractVerifier();
-        for (Question q : survey.getQuestions()) {
-            verifier.verify(q);
-        }
-
-        System.out.println("\n=== 3. Публікація ===");
         controller.publishSurvey(survey.getSurveyId(), "author@univ.edu");
+        Respondent olena = new Respondent(1, "Олена", "olena@univ.edu");
+        Response r = controller.beginResponse(survey.getSurveyId(), olena);
+        controller.answer(r, 1, "2");
+        controller.answer(r, 2, Arrays.asList("Розклад"));
+        controller.answer(r, 3, 5);
+        controller.answer(r, 5, true);
+        System.out.println("Результат для Олена: " + controller.submitResponse(r));
 
-        System.out.println("\n=== 4. Проходження опитування (SRP: перевірку виконує Validator) ===");
-        Respondent[] people = {
-            new Respondent(1, "Олена", "olena@univ.edu"),
-            new Respondent(2, "Іван", "ivan@univ.edu"),
-            new Respondent(3, "Марія", "maria@univ.edu")
-        };
-        Object[][] answers = {
-            {"2", Arrays.asList("Розклад"), 5, "Все чудово", true},
-            {"3", Arrays.asList("Розклад", "Матеріали"), 4, null, false},
-            {"2", Arrays.asList("Аудиторії"), 9, null, true} // некоректна оцінка
-        };
-        submitAll(controller, survey, people, answers);
+        System.out.println("\n=== 3. Prototype: копіювання одного запитання ===");
+        SingleChoiceQuestion original = (SingleChoiceQuestion) survey.getQuestions().get(0);
+        SingleChoiceQuestion clone = (SingleChoiceQuestion) original.copyWithId(100);
+        clone.addOption("5");
+        System.out.println("Оригінал: " + original.describe() + " варіанти=" + original.getOptions());
+        System.out.println("Копія:    " + clone.describe() + " варіанти=" + clone.getOptions());
+        System.out.println("original == clone -> " + (original == clone)
+                + "; тип копії: " + clone.getClass().getSimpleName());
 
-        System.out.println("\n=== 5. LSP/OCP: заміна каналу сповіщень на SMS без змін коду ===");
-        SurveyController smsController =
-                new SurveyController(repository, new SmsNotifier(), validator, reports);
-        submitAll(smsController, survey,
-                new Respondent[] { new Respondent(4, "Богдан", "+380501112233") },
-                new Object[][] { {"1", Arrays.asList("Матеріали"), 3, null, true} });
-
-        System.out.println("\n=== 6. Звіти (OCP: формат md додано без змін ReportService) ===");
-        System.out.println(controller.getReport(survey.getSurveyId(), "json"));
-        System.out.println(controller.getReport(survey.getSurveyId(), "md"));
+        System.out.println("\n=== 4. Prototype: реєстр шаблонів ===");
+        SurveyTemplateRegistry registry = new SurveyTemplateRegistry();
+        registry.register("course-feedback", survey);
+        SurveyController templateController = new SurveyController(repository, new EmailNotifier(),
+                new DefaultResponseValidator(), reports, registry);
+        Survey spring = templateController.createSurveyFromTemplate("course-feedback", "Відгук про курс, весна");
+        Survey autumn = templateController.createSurveyFromTemplate("course-feedback", "Відгук про курс, осінь");
+        ((SingleChoiceQuestion) autumn.getQuestions().get(0)).addOption("5");
+        System.out.println("Запитань у весняному: " + spring.getQuestions().size()
+                + ", відповідей: " + spring.getResponses().size()
+                + ", опубліковано: " + spring.isPublished());
+        System.out.println("Курси весна:  " + ((SingleChoiceQuestion) spring.getQuestions().get(0)).getOptions());
+        System.out.println("Курси осінь:  " + ((SingleChoiceQuestion) autumn.getQuestions().get(0)).getOptions());
+        System.out.println("Вихідне опитування: " + original.getOptions()
+                + ", відповідей: " + survey.getResponses().size());
         try {
-            controller.getReport(survey.getSurveyId(), "pdf");
+            registry.instantiate("unknown", 99, "x");
         } catch (IllegalArgumentException e) {
             System.out.println("Очікувана помилка: " + e.getMessage());
         }
-    }
 
-    private static void submitAll(SurveyController controller, Survey survey,
-                                  Respondent[] people, Object[][] answers) {
-        for (int i = 0; i < people.length; i++) {
-            Response response = controller.beginResponse(survey.getSurveyId(), people[i]);
-            for (int q = 0; q < answers[i].length; q++) {
-                if (answers[i][q] != null) {
-                    controller.answer(response, survey.getQuestions().get(q).getQuestionId(), answers[i][q]);
-                }
-            }
-            List<String> problems = controller.submitResponse(response);
-            System.out.println("Результат для " + people[i].getName() + ": "
-                    + (problems.isEmpty() ? "OK" : problems));
+        System.out.println("\n=== 5. Журнал подій (Singleton AuditLog) ===");
+        List<String> events = AuditLog.INSTANCE.getEvents();
+        for (int i = 0; i < events.size(); i++) {
+            System.out.println((i + 1) + ". " + events.get(i));
         }
     }
 }

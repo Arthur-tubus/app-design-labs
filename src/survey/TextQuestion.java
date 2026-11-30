@@ -7,7 +7,8 @@ import java.util.Map;
 /**
  * Запитання з вільною текстовою відповіддю.
  *
- * <p>GRASP: <b>Polymorphism</b> - конкретна реалізація {@link Question}.</p>
+ * <p>GRASP: <b>Polymorphism</b> - конкретна реалізація {@link Question}.
+ * Prototype (ЛР3): <b>ConcretePrototype</b>.</p>
  */
 public class TextQuestion extends Question {
     /** Максимальна довжина відповіді. */
@@ -37,5 +38,11 @@ public class TextQuestion extends Question {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("count", values.size());
         return result;
+    }
+
+    /** Копія з тим самим обмеженням довжини. */
+    @Override
+    public Question copyWithId(int newQuestionId) {
+        return new TextQuestion(newQuestionId, text, maxLength, required);
     }
 }
