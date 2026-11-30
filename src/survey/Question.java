@@ -10,6 +10,13 @@ import java.util.Map;
  * {@link #validate(Object)} та {@link #summarize(List)}.
  * <b>Information Expert</b> - запитання саме знає свої обмеження,
  * тому саме перевіряє відповідь.</p>
+ *
+ * <p>SOLID (ЛР2): <b>OCP</b> - нові типи запитань додаються як нові підкласи
+ * без змін у решті системи (див. {@link YesNoQuestion}). <b>LSP</b> - контракт
+ * для всіх підкласів: {@code validate} ніколи не кидає винятків і повертає
+ * {@code false} для {@code null} та значень чужого типу; {@code summarize}
+ * повертає непорожній результат навіть для порожнього списку. Дотримання
+ * перевіряє {@link QuestionContractVerifier}.</p>
  */
 public abstract class Question {
     /** Ідентифікатор запитання в межах опитування. */
