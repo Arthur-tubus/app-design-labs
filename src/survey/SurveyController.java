@@ -68,6 +68,18 @@ public class SurveyController {
     }
 
     /**
+     * Сценарій: зареєструвати вже зібране опитування (наприклад, будівельником
+     * {@link StandardSurveyBuilder}): зберегти його й записати подію в журнал.
+     * @param survey готове опитування
+     * @return те саме опитування
+     */
+    public Survey registerSurvey(Survey survey) {
+        repository.save(survey);
+        AuditLog.INSTANCE.record("Зареєстровано зібране опитування '" + survey.getTitle() + "'");
+        return survey;
+    }
+
+    /**
      * Сценарій: опублікувати опитування й повідомити автора.
      * @param surveyId ідентифікатор опитування
      * @param authorEmail адреса автора
