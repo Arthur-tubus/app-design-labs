@@ -36,4 +36,10 @@ public class YesNoQuestion extends Question {
         result.put("no", values.stream().filter(Boolean.FALSE::equals).count());
         return result;
     }
+
+    /** Копія запитання «так / ні». */
+    @Override
+    public Question copyWithId(int newQuestionId) {
+        return new YesNoQuestion(newQuestionId, text, required);
+    }
 }

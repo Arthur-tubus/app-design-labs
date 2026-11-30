@@ -5,7 +5,9 @@ import java.util.List;
 /**
  * Контролер сценаріїв «створити / пройти / проаналізувати».
  *
- * <p>GRASP (ЛР1): <b>Controller</b>, <b>Low Coupling</b>, <b>Indirection</b>.</p>
+ * <p>GRASP (ЛР1): <b>Controller</b>, <b>Low Coupling</b>, <b>Indirection</b>.
+ * Singleton (ЛР3): записує події в {@link AuditLog}. Prototype (ЛР3): створює
+ * опитування з шаблонів через {@link SurveyTemplateRegistry}.</p>
  *
  * <p>SOLID (ЛР2):</p>
  * <ul>
@@ -21,19 +23,23 @@ public class SurveyController {
     private final Notifier notifier;
     private final ResponseValidator validator;
     private final ReportService reports;
+    private final SurveyTemplateRegistry templates;
 
     /**
      * @param repository сховище опитувань
      * @param notifier канал сповіщень
      * @param validator перевірка анкет
      * @param reports сервіс звітів
+     * @param templates реєстр шаблонів опитувань (Prototype)
      */
     public SurveyController(SurveyRepository repository, Notifier notifier,
-                            ResponseValidator validator, ReportService reports) {
+                            ResponseValidator validator, ReportService reports,
+                            SurveyTemplateRegistry templates) {
         this.repository = repository;
         this.notifier = notifier;
         this.validator = validator;
         this.reports = reports;
+        this.templates = templates;
     }
 
     /**
@@ -44,6 +50,20 @@ public class SurveyController {
     public Survey createSurvey(String title) {
         Survey survey = new Survey(repository.nextId(), title);
         repository.save(survey);
+        AuditLog.INSTANCE.record("Створено опитування '" + title + "'");
+        return survey;
+    }
+
+    /**
+     * Сценарій: створити опитування копіюванням шаблону (шаблон Prototype).
+     * @param templateName назва зареєстрованого шаблону
+     * @param title назва нового опитування
+     * @return нове опитування з копіями запитань шаблону
+     */
+    public Survey createSurveyFromTemplate(String templateName, String title) {
+        Survey survey = templates.instantiate(templateName, repository.nextId(), title);
+        repository.save(survey);
+        AuditLog.INSTANCE.record("Створено опитування '" + title + "' із шаблону '" + templateName + "'");
         return survey;
     }
 
@@ -56,6 +76,7 @@ public class SurveyController {
         Survey survey = repository.get(surveyId);
         survey.publish();
         repository.save(survey);
+        AuditLog.INSTANCE.record("Опубліковано опитування '" + survey.getTitle() + "'");
         notifier.notify(authorEmail, "Опитування '" + survey.getTitle() + "' опубліковано");
     }
 
@@ -97,6 +118,7 @@ public class SurveyController {
         }
         survey.accept(response);
         repository.save(survey);
+        AuditLog.INSTANCE.record("Прийнято анкету респондента " + response.getRespondent().getName());
         notifier.notify(response.getRespondent().getEmail(), "Дякуємо за участь в опитуванні!");
         return problems;
     }

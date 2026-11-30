@@ -7,7 +7,8 @@ import java.util.Map;
 /**
  * Запитання з оцінкою за цілою шкалою (наприклад, 1-5).
  *
- * <p>GRASP: <b>Polymorphism</b> - конкретна реалізація {@link Question}.</p>
+ * <p>GRASP: <b>Polymorphism</b> - конкретна реалізація {@link Question}.
+ * Prototype (ЛР3): <b>ConcretePrototype</b>.</p>
  */
 public class RatingQuestion extends Question {
     /** Мінімальна оцінка. */
@@ -42,5 +43,11 @@ public class RatingQuestion extends Question {
         result.put("average", Math.round(avg * 100.0) / 100.0);
         result.put("count", values.size());
         return result;
+    }
+
+    /** Копія зі своєю шкалою оцінок. */
+    @Override
+    public Question copyWithId(int newQuestionId) {
+        return new RatingQuestion(newQuestionId, text, min, max, required);
     }
 }
