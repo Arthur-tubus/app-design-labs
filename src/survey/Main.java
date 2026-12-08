@@ -2,80 +2,91 @@ package survey;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import survey.external.LegacySmsGateway;
 
 /**
  * Демонстрація системи «Опитування та анкетування» (варіант 11) зі
- * структурними шаблонами ЛР6: <b>Adapter</b> і <b>Bridge</b>.
- *
- * <p>Існуючі класи системи не змінювалися: сторонні інтерфейси підключено
- * адаптерами, а нові види повідомлень відокремлено від каналів мостом.</p>
+ * структурними шаблонами ЛР7: <b>Composite</b> і <b>Flyweight</b>.
  */
 public class Main {
     /**
-     * Проходить сценарій: Adapter (SMS-шлюз, XML-бібліотека), потім Bridge
-     * (повідомлення × канали, підміна каналу).
+     * Проходить сценарій: Composite (дерево секцій, розгортання в опитування),
+     * потім Flyweight (спільні варіанти відповідей в архіві).
      * @param args аргументи командного рядка (не використовуються)
      * @throws java.io.UnsupportedEncodingException якщо UTF-8 недоступне
      */
     public static void main(String[] args) throws java.io.UnsupportedEncodingException {
         System.setOut(new java.io.PrintStream(System.out, true, "UTF-8")); // коректна кирилиця в консолі
 
-        System.out.println("\n=== 1. Adapter: сторонній SMS-шлюз як Notifier ===");
-        LegacySmsGateway gateway = new LegacySmsGateway();
-        System.out.println("Напряму шлюз несумісний: dispatch(msisdn, body, flash) повертає код, а не Notifier.");
-        Notifier sms = new SmsGatewayAdapter(gateway); // далі працюємо лише з інтерфейсом Notifier
-        sms.notify("+380 50 111-22-33", "Нове опитування доступне");
-        String longText = "Дуже довгий текст. ".repeat(12);
-        sms.notify("+380501112233", longText);
+        System.out.println("\n=== 1. Composite: дерево секцій і запитань ===");
+        SectionNode root = new SectionNode("Відгук про семестр");
+        SectionNode general = new SectionNode("Загальне");
+        general.add(new QuestionNode(new SingleChoiceQuestion(0, "Ваш курс?", Arrays.asList("1", "2", "3", "4"), true), 10))
+               .add(new QuestionNode(new YesNoQuestion(0, "Порекомендуєте курс іншим?", true), 5));
+        SectionNode teaching = new SectionNode("Викладання");
+        teaching.add(new QuestionNode(new RatingQuestion(0, "Оцініть якість викладання", 1, 5, true), 8));
+        SectionNode materials = new SectionNode("Матеріали"); // вкладена секція
+        materials.add(new QuestionNode(new MultipleChoiceQuestion(0, "Що покращити?",
+                        Arrays.asList("Розклад", "Аудиторії", "Матеріали"), true), 20))
+                 .add(new QuestionNode(new TextQuestion(0, "Ваші побажання", 500, false), 90));
+        teaching.add(materials);
+        root.add(general).add(teaching);
+
+        root.print(0);
+        System.out.println("Усього запитань: " + root.countQuestions() + ", орієнтовний час: "
+                + root.estimateSeconds() + " с");
+        System.out.println("Лише секція «Матеріали»: запитань " + materials.countQuestions() + ", ≈ "
+                + materials.estimateSeconds() + " с (та сама операція на піддереві)");
         try {
-            sms.notify("olena@univ.edu", "Привіт");
+            materials.add(root); // root уже містить materials: вийшов би цикл
         } catch (IllegalArgumentException e) {
             System.out.println("Очікувана помилка: " + e.getMessage());
         }
 
-        // ---- Складання системи: новий формат xml підключено без змін у ReportService ----
+        System.out.println("\n=== 2. Composite: дерево розгортається в звичайне опитування ===");
         SurveyRepository repository = new InMemorySurveyRepository();
         Map<String, ResultExporter> exporters = new LinkedHashMap<>();
-        exporters.put("json", new JsonExporter());
-        exporters.put("xml", new XmlResultExporter());
+        exporters.put("md", new MarkdownExporter());
         ReportService reports = new ReportService(repository, new StatisticsService(), exporters);
         SurveyController controller = new SurveyController(repository, new EmailNotifier(),
                 new DefaultResponseValidator(), reports, new SurveyTemplateRegistry());
 
-        StandardSurveyBuilder builder = new StandardSurveyBuilder(repository::nextId);
-        new SurveyDirector().buildQuickPoll(builder);
-        Survey survey = controller.registerSurvey(builder.build());
+        Survey survey = controller.createSurvey(root.getTitle());
+        root.addTo(survey);
+        survey.getQuestions().forEach(q -> System.out.println(q.describe()));
         controller.publishSurvey(survey.getSurveyId(), "author@univ.edu");
         Response r1 = new ResponseBuilder(survey, new Respondent(1, "Олена", "olena@univ.edu"))
-                .answer(1, true).answer(2, 5).build();
+                .answer(1, "2").answer(2, true).answer(3, 5).answer(4, Arrays.asList("Розклад")).build();
         Response r2 = new ResponseBuilder(survey, new Respondent(2, "Іван", "ivan@univ.edu"))
-                .answer(1, false).answer(2, 3).build();
-        controller.submitResponse(r1);
-        controller.submitResponse(r2);
+                .answer(1, "3").answer(2, false).answer(3, 4).answer(4, Arrays.asList("Розклад", "Матеріали"))
+                .answer(5, "Більше практики").build();
+        System.out.println("Результат для Олена: " + controller.submitResponse(r1));
+        System.out.println("Результат для Іван: " + controller.submitResponse(r2));
+        System.out.println(controller.getReport(survey.getSurveyId(), "md"));
 
-        System.out.println("\n=== 2. Adapter: сторонній XML-писач як ResultExporter ===");
-        System.out.println(controller.getReport(survey.getSurveyId(), "xml"));
+        System.out.println("\n=== 3. Flyweight: спільні варіанти відповідей ===");
+        ChoiceFactory choices = new ChoiceFactory();
+        AnswerArchive archive = new AnswerArchive(choices);
+        System.out.println("Перенесено з опитування: " + archive.importFrom(survey, 1) + " записи");
+        Choice a = choices.get("Розклад");
+        Choice b = choices.get("  РОЗКЛАД ");
+        System.out.println("«Розклад» і «  РОЗКЛАД » це один об'єкт: " + (a == b));
+        System.out.println(a.render(7, 4) + "  (зовнішній стан передано параметрами)");
 
-        System.out.println("\n=== 3. Bridge: 3 види повідомлень × 3 канали (6 класів замість 9) ===");
-        Notifier[] channels = { new EmailNotifier(), new SmsGatewayAdapter(gateway), new WebhookNotifier() };
-        String[] addresses = { "olena@univ.edu", "+380501112233", "https://crm.univ.edu/hook" };
-        for (int c = 0; c < channels.length; c++) {
-            List<NotificationMessage> messages = Arrays.asList(
-                    new InvitationMessage(channels[c], survey),
-                    new ReminderMessage(channels[c], survey, 2),
-                    new ThankYouMessage(channels[c], survey));
-            for (NotificationMessage message : messages) {
-                message.send(addresses[c], "Олена");
+        System.out.println("\n=== 4. Flyweight: 100 000 записів в архіві ===");
+        String[] labels = { "Розклад", "Аудиторії", "Матеріали", "Інше" };
+        int total = 100_000;
+        for (int i = 0; i < total; i++) {
+            String label = labels[i % labels.length];
+            if (i % 5 == 0 && i % 4 == 0) {
+                label = "  розклад "; // той самий варіант, інший запис
             }
+            archive.add(1000 + i, 99, label);
         }
-
-        System.out.println("\n=== 4. Bridge: підміна каналу під час роботи ===");
-        InvitationMessage invitation = new InvitationMessage(new EmailNotifier(), survey);
-        invitation.send("ivan@univ.edu", "Іван");
-        invitation.setChannel(new SmsGatewayAdapter(gateway)); // той самий вид повідомлення, інший канал
-        invitation.send("+380671234567", "Іван");
+        System.out.println("Записів в архіві: " + archive.size());
+        System.out.println("Запитів до фабрики: " + choices.getRequestCount()
+                + ", створено різних Choice: " + choices.getCreatedCount());
+        System.out.println("Без Flyweight було б " + choices.getRequestCount() + " окремих об'єктів Choice");
+        System.out.println("Підсумок запитання 99: " + archive.summarize(99));
     }
 }
